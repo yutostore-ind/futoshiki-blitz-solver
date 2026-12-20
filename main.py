@@ -36,6 +36,13 @@ def _propagate(dom, peers, less, greater, units, cell_units, full, stack, dirty)
     inq = bytearray(len(dom))
     for i in stack:
         inq[i] = 1
+    # Dirty units as flag + list: cheaper than a set in this hot loop.
+    dflag = bytearray(len(units))
+    dlist = []
+    for u in dirty:
+        if not dflag[u]:
+            dflag[u] = 1
+            dlist.append(u)
     while True:
         while stack:
             i = stack.pop()
@@ -52,8 +59,12 @@ def _propagate(dom, peers, less, greater, units, cell_units, full, stack, dirty)
                             return False
                         dom[p] = nd
                         u, v = cell_units[p]
-                        dirty.add(u)
-                        dirty.add(v)
+                        if not dflag[u]:
+                            dflag[u] = 1
+                            dlist.append(u)
+                        if not dflag[v]:
+                            dflag[v] = 1
+                            dlist.append(v)
                         if not inq[p]:
                             inq[p] = 1
                             stack.append(p)
@@ -68,8 +79,12 @@ def _propagate(dom, peers, less, greater, units, cell_units, full, stack, dirty)
                         return False
                     dom[y] = nd
                     u, v = cell_units[y]
-                    dirty.add(u)
-                    dirty.add(v)
+                    if not dflag[u]:
+                        dflag[u] = 1
+                        dlist.append(u)
+                    if not dflag[v]:
+                        dflag[v] = 1
+                        dlist.append(v)
                     if not inq[y]:
                         inq[y] = 1
                         stack.append(y)
@@ -82,15 +97,20 @@ def _propagate(dom, peers, less, greater, units, cell_units, full, stack, dirty)
                         return False
                     dom[x] = nd
                     u, v = cell_units[x]
-                    dirty.add(u)
-                    dirty.add(v)
+                    if not dflag[u]:
+                        dflag[u] = 1
+                        dlist.append(u)
+                    if not dflag[v]:
+                        dflag[v] = 1
+                        dlist.append(v)
                     if not inq[x]:
                         inq[x] = 1
                         stack.append(x)
-        if not dirty:
+        if not dlist:
             return True
-        sweep, dirty = dirty, set()
+        sweep, dlist = dlist, []
         for u in sweep:
+            dflag[u] = 0
             once = 0
             twice = 0
             for i in units[u]:
@@ -108,11 +128,16 @@ def _propagate(dom, peers, less, greater, units, cell_units, full, stack, dirty)
                             return False
                         dom[i] = h
                         a, b = cell_units[i]
-                        dirty.add(a)
-                        dirty.add(b)
+                        if not dflag[a]:
+                            dflag[a] = 1
+                            dlist.append(a)
+                        if not dflag[b]:
+                            dflag[b] = 1
+                            dlist.append(b)
                         if not inq[i]:
                             inq[i] = 1
                             stack.append(i)
+
 
 
 def _search(dom, peers, less, greater, units, cell_units, full, degree,
@@ -143,7 +168,7 @@ def _search(dom, peers, less, greater, units, cell_units, full, degree,
         child[best] = bit
         a, b = cell_units[best]
         got = _search(child, peers, less, greater, units, cell_units, full,
-                      degree, [best], {a, b})
+                      degree, [best], [a, b])
         if got is not None:
             return got
     return None
@@ -172,7 +197,7 @@ def solve_one(n, givens, inequalities):
             if less[i] or greater[i]:
                 stack.append(i)
     solved = _search(dom, peers, less, greater, units, cell_units, full,
-                     degree, stack, set(range(2 * n)))
+                     degree, stack, list(range(2 * n)))
     return [d.bit_length() for d in solved]
 
 
